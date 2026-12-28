@@ -1,5 +1,6 @@
 #include "imageprocessor.h"
 #include "imagetransform.h"
+#include "mousecanvas.h"
 #include "histogramwindow.h"   // [新增]
 
 #include <QMenuBar>
@@ -11,9 +12,11 @@
 #include <QHBoxLayout>
 #include <QGroupBox>
 #include <QCloseEvent>
+#include <QMouseEvent>
 #include <QSettings>
 #include <QFileInfo>
 #include <QActionGroup>
+#include <QTabBar>
 
 ImageProcessor::ImageProcessor(QWidget *parent)
     : QMainWindow(parent)
@@ -32,6 +35,7 @@ ImageProcessor::ImageProcessor(QWidget *parent)
 
     setupControlDock();
     setupMenusAndToolbars();
+    setupMouseStatusBar();
     restoreWindowLayoutState();
     updateCurrentTabUI();
 
@@ -39,6 +43,78 @@ ImageProcessor::ImageProcessor(QWidget *parent)
 }
 
 ImageProcessor::~ImageProcessor() = default;
+
+void ImageProcessor::setupMouseStatusBar()
+{
+    m_mouseTitleLabel = new QLabel(QStringLiteral("指標位置"), this);
+    m_mouseTitleLabel->setFixedWidth(72);
+
+    m_mousePosLabel = new QLabel(QStringLiteral("(-, -)"), this);
+    m_mousePosLabel->setFixedWidth(110);
+
+    statusBar()->addPermanentWidget(m_mouseTitleLabel);
+    statusBar()->addPermanentWidget(m_mousePosLabel);
+
+    setMouseTracking(true);
+    if (m_tabWidget) {
+        installMouseTracker(m_tabWidget);
+        installMouseTracker(m_tabWidget->tabBar());
+    }
+}
+
+void ImageProcessor::installMouseTracker(QWidget *target)
+{
+    if (!target) {
+        return;
+    }
+    target->setMouseTracking(true);
+    target->installEventFilter(this);
+
+    // 圖片分頁內層的 QScrollArea / QLabel 會蓋住分頁本身，也要一併追蹤
+    const auto children = target->findChildren<QWidget *>();
+    for (QWidget *child : children) {
+        child->setMouseTracking(true);
+        child->installEventFilter(this);
+    }
+}
+
+bool ImageProcessor::eventFilter(QObject *watched, QEvent *event)
+{
+    auto *widget = qobject_cast<QWidget *>(watched);
+    if (widget && event) {
+        if (event->type() == QEvent::MouseMove) {
+            auto *mouseEvent = static_cast<QMouseEvent *>(event);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+            const QPointF pt = mouseEvent->position();
+#else
+            const QPointF pt = mouseEvent->localPos();
+#endif
+            const QPoint winPos = mapFromGlobal(widget->mapToGlobal(pt.toPoint()));
+            if (m_mousePosLabel) {
+                m_mousePosLabel->setText(
+                    QStringLiteral("(%1, %2)").arg(winPos.x()).arg(winPos.y()));
+            }
+        } else if (event->type() == QEvent::MouseButtonPress) {
+            auto *mouseEvent = static_cast<QMouseEvent *>(event);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+            const QPointF pt = mouseEvent->position();
+#else
+            const QPointF pt = mouseEvent->localPos();
+#endif
+            const QPoint winPos = mapFromGlobal(widget->mapToGlobal(pt.toPoint()));
+            const QString posText = QStringLiteral("(%1, %2)").arg(winPos.x()).arg(winPos.y());
+
+            if (mouseEvent->button() == Qt::LeftButton) {
+                statusBar()->showMessage(QStringLiteral("左鍵:") + posText, 1500);
+            } else if (mouseEvent->button() == Qt::RightButton) {
+                statusBar()->showMessage(QStringLiteral("右鍵:") + posText, 1500);
+            } else if (mouseEvent->button() == Qt::MiddleButton) {
+                statusBar()->showMessage(QStringLiteral("中鍵:") + posText, 1500);
+            }
+        }
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
 
 void ImageProcessor::setupMenusAndToolbars()
 {
@@ -95,6 +171,23 @@ void ImageProcessor::setupMenusAndToolbars()
     viewMenu->addSeparator();
     viewMenu->addAction(m_actFloatingControls);
 
+    // 縮放（只影響檢視）
+    m_actZoomIn = new QAction(QStringLiteral("放大"), this);
+    m_actZoomIn->setShortcuts({QKeySequence(Qt::CTRL | Qt::Key_Plus),
+                               QKeySequence(Qt::CTRL | Qt::Key_Equal)});
+    connect(m_actZoomIn, &QAction::triggered, this, &ImageProcessor::onZoomIn);
+
+    m_actZoomOut = new QAction(QStringLiteral("縮小"), this);
+    m_actZoomOut->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Minus));
+    connect(m_actZoomOut, &QAction::triggered, this, &ImageProcessor::onZoomOut);
+
+    m_actZoomReset = new QAction(QStringLiteral("原始大小 100%"), this);
+    m_actZoomReset->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_0));
+    connect(m_actZoomReset, &QAction::triggered, this, &ImageProcessor::onZoomReset);
+
+    viewMenu->addSeparator();
+    viewMenu->addActions({m_actZoomIn, m_actZoomOut, m_actZoomReset});
+
     // [新增] 影像分析選單：直方圖
     QMenu *analysisMenu = menuBar()->addMenu(QStringLiteral("影像分析(&A)"));
     m_actHistogram = new QAction(QStringLiteral("直方圖(&H)..."), this);
@@ -102,6 +195,13 @@ void ImageProcessor::setupMenusAndToolbars()
     m_actHistogram->setStatusTip(QStringLiteral("顯示目前分頁來源影像的灰階直方圖"));
     connect(m_actHistogram, &QAction::triggered, this, &ImageProcessor::showHistogram);
     analysisMenu->addAction(m_actHistogram);
+
+    // 滑鼠測試畫布（不需先開圖）
+    analysisMenu->addAction(QStringLiteral("滑鼠測試畫布(&M)..."), this, [this]() {
+        auto *win = new MouseTestWindow(this);
+        win->setAttribute(Qt::WA_DeleteOnClose);
+        win->show();
+    });
 
     QToolBar *mainToolBar = addToolBar(QStringLiteral("主工具列"));
     mainToolBar->setObjectName(QStringLiteral("MainToolBar"));
@@ -116,6 +216,8 @@ void ImageProcessor::setupMenusAndToolbars()
     mainToolBar->addAction(m_actViewIntegrated);
     mainToolBar->addAction(m_actViewImageOnly);
     mainToolBar->addAction(m_actFloatingControls);
+    mainToolBar->addSeparator();
+    mainToolBar->addActions({m_actZoomIn, m_actZoomOut, m_actZoomReset});
 }
 
 void ImageProcessor::setupControlDock()
@@ -207,7 +309,7 @@ void ImageProcessor::onOpenFile()
         QStringLiteral("開啟影像檔案（每個檔案將建立新分頁）"),
         QString(),
         QStringLiteral("影像檔案 (*.png *.jpg *.jpeg *.bmp *.gif *.webp);;所有檔案 (*.*)")
-    );
+        );
 
     if (filePaths.isEmpty()) return;
 
@@ -233,6 +335,8 @@ void ImageProcessor::onOpenFile()
                                  errorMsg);
             continue;
         }
+
+        installMouseTracker(newPage);
 
         int newIndex = m_tabWidget->addTab(newPage, newPage->displayTitle());
         m_tabWidget->setTabToolTip(newIndex, newPage->filePath());
@@ -268,7 +372,7 @@ void ImageProcessor::onInsertImage()
         QStringLiteral("選擇要插入目前圖片的影像"),
         QString(),
         QStringLiteral("影像檔案 (*.png *.jpg *.jpeg *.bmp *.gif *.webp);;所有檔案 (*.*)")
-    );
+        );
     if (filePath.isEmpty()) return;
 
     QString errorMsg;
@@ -309,7 +413,7 @@ void ImageProcessor::onSaveFileAs()
         QStringLiteral("另存影像檔案"),
         page->filePath().isEmpty() ? QStringLiteral("untitled.png") : page->filePath(),
         QStringLiteral("PNG 影像 (*.png);;JPEG 影像 (*.jpg *.jpeg);;BMP 影像 (*.bmp)")
-    );
+        );
     if (savePath.isEmpty()) return;
 
     QString errorMsg;
@@ -333,7 +437,7 @@ void ImageProcessor::onReloadFile()
             QStringLiteral("目前分頁有尚未儲存的修改，重新載入將會放棄這些修改並恢復磁碟上的原始檔案，確定要繼續嗎？"),
             QMessageBox::Yes | QMessageBox::No,
             QMessageBox::No
-        );
+            );
         if (ret != QMessageBox::Yes) return;
     }
 
@@ -370,6 +474,9 @@ void ImageProcessor::updateCurrentTabUI()
     m_actSave->setEnabled(hasPage);
     m_actSaveAs->setEnabled(hasPage);
     m_actReload->setEnabled(hasPage && !page->filePath().isEmpty());
+    m_actZoomIn->setEnabled(hasPage);
+    m_actZoomOut->setEnabled(hasPage);
+    m_actZoomReset->setEnabled(hasPage);
     m_actHistogram->setEnabled(hasPage);   // [新增] 未開圖時停用
 
     m_btnFlipH->setEnabled(hasPage);
@@ -405,14 +512,15 @@ void ImageProcessor::updateCurrentTabUI()
     m_angleSpin->blockSignals(false);
 
     m_infoLabel->setText(
-        QStringLiteral("檔案：%1\n尺寸：%2 x %3\n水平鏡像：%4\n垂直鏡像：%5\n旋轉角度：%6°")
+        QStringLiteral("檔案：%1\n尺寸：%2 x %3\n水平鏡像：%4\n垂直鏡像：%5\n旋轉角度：%6°\n顯示比例：%7%")
             .arg(QFileInfo(page->filePath()).fileName())
             .arg(page->imageSize().width())
             .arg(page->imageSize().height())
             .arg(page->isHorizontalFlipped() ? QStringLiteral("是") : QStringLiteral("否"))
             .arg(page->isVerticalFlipped() ? QStringLiteral("是") : QStringLiteral("否"))
             .arg(page->rotationAngle(), 0, 'f', 1)
-    );
+            .arg(qRound(page->zoomFactor() * 100))
+        );
 
     refreshHistogram();   // [新增] 切換分頁或來源影像改變時刷新
 }
@@ -473,6 +581,21 @@ void ImageProcessor::onResetTransform()
     if (auto *page = currentPage()) {
         page->resetTransform();
     }
+}
+
+void ImageProcessor::onZoomIn()
+{
+    if (auto *page = currentPage()) page->zoomIn();
+}
+
+void ImageProcessor::onZoomOut()
+{
+    if (auto *page = currentPage()) page->zoomOut();
+}
+
+void ImageProcessor::onZoomReset()
+{
+    if (auto *page = currentPage()) page->setZoom(1.0);
 }
 
 void ImageProcessor::onSwitchToIntegratedView()
@@ -559,7 +682,7 @@ bool ImageProcessor::maybeSaveTab(int index)
             .arg(QFileInfo(page->filePath()).fileName()),
         QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,
         QMessageBox::Save
-    );
+        );
 
     if (ret == QMessageBox::Save) {
         onSaveFile();
@@ -599,6 +722,7 @@ void ImageProcessor::restoreWindowLayoutState()
         if (!QFileInfo::exists(path)) continue;
         auto *page = new ImageTransform(m_tabWidget);
         if (page->loadFromFile(path)) {
+            installMouseTracker(page);
             int idx = m_tabWidget->addTab(page, page->displayTitle());
             m_tabWidget->setTabToolTip(idx, page->filePath());
             connect(page, &ImageTransform::stateChanged, this, [this, page]() {

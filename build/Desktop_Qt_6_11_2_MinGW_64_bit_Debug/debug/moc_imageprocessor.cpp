@@ -62,6 +62,9 @@ template <> constexpr inline auto ImageProcessor::qt_create_metaobjectdata<qt_me
         "onSwitchToImageOnlyView",
         "onToggleFloatingControlWindow",
         "floating",
+        "onZoomIn",
+        "onZoomOut",
+        "onZoomReset",
         "showHistogram"
     };
 
@@ -112,8 +115,14 @@ template <> constexpr inline auto ImageProcessor::qt_create_metaobjectdata<qt_me
         QtMocHelpers::SlotData<void(bool)>(21, 2, QMC::AccessPrivate, QMetaType::Void, {{
             { QMetaType::Bool, 22 },
         }}),
-        // Slot 'showHistogram'
+        // Slot 'onZoomIn'
         QtMocHelpers::SlotData<void()>(23, 2, QMC::AccessPrivate, QMetaType::Void),
+        // Slot 'onZoomOut'
+        QtMocHelpers::SlotData<void()>(24, 2, QMC::AccessPrivate, QMetaType::Void),
+        // Slot 'onZoomReset'
+        QtMocHelpers::SlotData<void()>(25, 2, QMC::AccessPrivate, QMetaType::Void),
+        // Slot 'showHistogram'
+        QtMocHelpers::SlotData<void()>(26, 2, QMC::AccessPrivate, QMetaType::Void),
     };
     QtMocHelpers::UintData qt_properties {
     };
@@ -155,7 +164,10 @@ void ImageProcessor::qt_static_metacall(QObject *_o, QMetaObject::Call _c, int _
         case 15: _t->onSwitchToIntegratedView(); break;
         case 16: _t->onSwitchToImageOnlyView(); break;
         case 17: _t->onToggleFloatingControlWindow((*reinterpret_cast<std::add_pointer_t<bool>>(_a[1]))); break;
-        case 18: _t->showHistogram(); break;
+        case 18: _t->onZoomIn(); break;
+        case 19: _t->onZoomOut(); break;
+        case 20: _t->onZoomReset(); break;
+        case 21: _t->showHistogram(); break;
         default: ;
         }
     }
@@ -180,14 +192,14 @@ int ImageProcessor::qt_metacall(QMetaObject::Call _c, int _id, void **_a)
     if (_id < 0)
         return _id;
     if (_c == QMetaObject::InvokeMetaMethod) {
-        if (_id < 19)
+        if (_id < 22)
             qt_static_metacall(this, _c, _id, _a);
-        _id -= 19;
+        _id -= 22;
     }
     if (_c == QMetaObject::RegisterMethodArgumentMetaType) {
-        if (_id < 19)
+        if (_id < 22)
             *reinterpret_cast<QMetaType *>(_a[0]) = QMetaType();
-        _id -= 19;
+        _id -= 22;
     }
     return _id;
 }

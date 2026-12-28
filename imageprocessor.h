@@ -10,6 +10,7 @@
 #include <QLabel>
 #include <QAction>
 #include <QPointer>
+#include <QEvent>
 
 class ImageTransform;
 class HistogramWindow;   // [新增]
@@ -24,6 +25,7 @@ public:
 
 protected:
     void closeEvent(QCloseEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;   // [新增]
 
 private slots:
     void onOpenFile();
@@ -48,11 +50,17 @@ private slots:
     void onSwitchToImageOnlyView();
     void onToggleFloatingControlWindow(bool floating);
 
+    void onZoomIn();
+    void onZoomOut();
+    void onZoomReset();
+
     void showHistogram();   // [新增] 開啟（或重用）直方圖視窗
 
 private:
     void setupMenusAndToolbars();
     void setupControlDock();
+    void setupMouseStatusBar();        // [新增]
+    void installMouseTracker(QWidget *target); // [新增]
     void saveWindowLayoutState();
     void restoreWindowLayoutState();
     ImageTransform *currentPage() const;
@@ -73,6 +81,10 @@ private:
     QAction *m_actFloatingControls = nullptr;
     QAction *m_actHistogram = nullptr;           // [新增]
 
+    QAction *m_actZoomIn = nullptr;
+    QAction *m_actZoomOut = nullptr;
+    QAction *m_actZoomReset = nullptr;
+
     QPushButton *m_btnFlipH = nullptr;
     QPushButton *m_btnFlipV = nullptr;
     QSlider *m_angleSlider = nullptr;
@@ -81,6 +93,10 @@ private:
     QPushButton *m_btnRotRight90 = nullptr;
     QPushButton *m_btnReset = nullptr;
     QLabel *m_infoLabel = nullptr;
+
+    // [新增] 狀態列滑鼠座標顯示
+    QLabel *m_mouseTitleLabel = nullptr;
+    QLabel *m_mousePosLabel = nullptr;
 
     // [新增] 直方圖視窗由主視窗管理並重用
     HistogramWindow *m_histWindow = nullptr;

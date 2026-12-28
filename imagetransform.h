@@ -26,6 +26,12 @@ public:
     void setRotationAngle(double angle);
     void resetTransform();
 
+    // 檢視縮放：只改變畫面顯示，不影響存檔內容與直方圖
+    void setZoom(double factor);
+    void zoomIn()  { setZoom(m_zoom * 1.25); }
+    void zoomOut() { setZoom(m_zoom / 1.25); }
+    double zoomFactor() const { return m_zoom; }
+
     // 狀態查詢
     QString filePath() const { return m_filePath; }
     QString displayTitle() const;
@@ -37,6 +43,9 @@ public:
 
     // [新增] 直方圖的唯讀統計來源：基準影像（不含鏡像與旋轉預覽）
     const QImage &sourceImage() const { return m_baseImage; }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;   // Ctrl + 滾輪縮放
 
 signals:
     void stateChanged();
@@ -53,6 +62,7 @@ private:
     bool m_flipH = false;
     bool m_flipV = false;
     double m_angle = 0.0;
+    double m_zoom = 1.0;      // 1.0 = 100%
     bool m_modified = false;
 
     QScrollArea *m_scrollArea = nullptr;

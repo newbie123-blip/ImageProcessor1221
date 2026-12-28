@@ -1,0 +1,11 @@
+release/main.o
+release/imageprocessor.o
+release/imagetransform.o
+release/histogramwindow.o
+release/mouseevent.o
+release/mousecanvas.o
+release/moc_imageprocessor.o
+release/moc_imagetransform.o
+release/moc_histogramwindow.o
+release/moc_mouseevent.o
+release/moc_mousecanvas.o

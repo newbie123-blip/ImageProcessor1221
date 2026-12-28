@@ -1,0 +1,11 @@
+debug/main.o
+debug/imageprocessor.o
+debug/imagetransform.o
+debug/histogramwindow.o
+debug/mouseevent.o
+debug/mousecanvas.o
+debug/moc_imageprocessor.o
+debug/moc_imagetransform.o
+debug/moc_histogramwindow.o
+debug/moc_mouseevent.o
+debug/moc_mousecanvas.o

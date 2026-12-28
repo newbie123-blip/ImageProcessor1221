@@ -9,6 +9,9 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QDir>
+#include <QScrollBar>
+#include <QWheelEvent>
+#include <QtMath>
 
 ImageTransform::ImageTransform(QWidget *parent)
     : QWidget(parent)
@@ -24,6 +27,8 @@ ImageTransform::ImageTransform(QWidget *parent)
     m_imageLabel = new QLabel(this);
     m_imageLabel->setAlignment(Qt::AlignCenter);
     m_scrollArea->setWidget(m_imageLabel);
+    m_scrollArea->viewport()->installEventFilter(this);
+    m_imageLabel->installEventFilter(this);
 
     layout->addWidget(m_scrollArea);
 }
@@ -53,6 +58,7 @@ bool ImageTransform::loadFromFile(const QString &filePath, QString *errorMsg)
     m_flipH = false;
     m_flipV = false;
     m_angle = 0.0;
+    m_zoom = 1.0;
     m_modified = false;
 
     rebuildTransformedImage();
@@ -211,8 +217,8 @@ void ImageTransform::resetTransform()
 QString ImageTransform::displayTitle() const
 {
     QString baseName = m_filePath.isEmpty()
-                           ? QStringLiteral("未命名圖片")
-                           : QFileInfo(m_filePath).fileName();
+    ? QStringLiteral("未命名圖片")
+    : QFileInfo(m_filePath).fileName();
     return m_modified ? (baseName + QStringLiteral(" *")) : baseName;
 }
 
@@ -251,8 +257,52 @@ void ImageTransform::updatePreviewLabel()
         return;
     }
     QPixmap pix = QPixmap::fromImage(m_renderedImage);
+    if (!qFuzzyCompare(m_zoom, 1.0)) {
+        // 放大用最近鄰（看得清楚像素），縮小用平滑取樣
+        pix = pix.scaled(pix.size() * m_zoom, Qt::IgnoreAspectRatio,
+                         m_zoom > 1.0 ? Qt::FastTransformation : Qt::SmoothTransformation);
+    }
     m_imageLabel->setPixmap(pix);
     m_imageLabel->resize(pix.size());
+}
+
+void ImageTransform::setZoom(double factor)
+{
+    if (m_renderedImage.isNull()) return;
+
+    // 上限 800%；大圖再限制放大後約 6400 萬像素，避免記憶體爆掉
+    const double pixels = double(m_renderedImage.width()) * m_renderedImage.height();
+    const double maxZoom = qBound(1.0, qSqrt(64e6 / pixels), 256.0);
+    factor = qBound(0.1, factor, maxZoom);
+    if (qFuzzyCompare(m_zoom, factor)) return;
+
+    // 記住目前畫面中心，縮放後停在同一個位置
+    QScrollBar *h = m_scrollArea->horizontalScrollBar();
+    QScrollBar *v = m_scrollArea->verticalScrollBar();
+    const QSize view = m_scrollArea->viewport()->size();
+    const double ratio = factor / m_zoom;
+    const double cx = (h->value() + view.width() / 2.0) * ratio;
+    const double cy = (v->value() + view.height() / 2.0) * ratio;
+
+    m_zoom = factor;
+    updatePreviewLabel();
+    h->setValue(qRound(cx - view.width() / 2.0));
+    v->setValue(qRound(cy - view.height() / 2.0));
+    emit stateChanged();
+}
+
+bool ImageTransform::eventFilter(QObject *watched, QEvent *event)
+{
+    if ((watched == m_scrollArea->viewport() || watched == m_imageLabel)
+        && event->type() == QEvent::Wheel) {
+        auto *wheel = static_cast<QWheelEvent *>(event);
+        if (wheel->modifiers() & Qt::ControlModifier) {
+            if (wheel->angleDelta().y() > 0) zoomIn();
+            else if (wheel->angleDelta().y() < 0) zoomOut();
+            return true;
+        }
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void ImageTransform::writeRecoveryBackup()

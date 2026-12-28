@@ -8,9 +8,13 @@ SOURCES += \
     main.cpp \
     imageprocessor.cpp \
     imagetransform.cpp \
-    histogramwindow.cpp
+    histogramwindow.cpp \
+    mouseevent.cpp \
+    mousecanvas.cpp
 
 HEADERS += \
     imageprocessor.h \
     imagetransform.h \
-    histogramwindow.h
+    histogramwindow.h \
+    mouseevent.h \
+    mousecanvas.h
